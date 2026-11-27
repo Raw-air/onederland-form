@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 客服需求表</title>
+<meta name="robots" content="noindex">
+<style>
+  :root{
+    --bg:#faf7f2; --card:#ffffff; --ink:#2b2622; --muted:#7a7068; --line:#e6dfd6;
+    --accent:#c0763a; --accent-ink:#fff; --ok:#2f7d4f; --err:#b3392f; --soft:#f3ece3;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#1c1a18; --card:#262321; --ink:#eee8e1; --muted:#a89d93; --line:#3a3532;
+      --accent:#e0915a; --accent-ink:#1c1a18; --soft:#2f2b28; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.65 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+  .wrap{max-width:720px;margin:0 auto;padding:24px 16px 80px}
+  header h1{font-size:24px;margin:8px 0 4px}
+  header p{color:var(--muted);margin:4px 0}
+  .progress{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:8px}
+  .bar{height:6px;background:var(--soft);border-radius:3px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+  .progress small{color:var(--muted)}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 16px;margin:16px 0}
+  section h2{font-size:18px;margin:0 0 4px}
+  .note{background:var(--soft);border-radius:8px;padding:10px 12px;color:var(--ink);font-size:14px;margin:10px 0}
+  .q{margin:18px 0 0}
+  .q label.t{display:block;font-weight:600;margin-bottom:6px}
+  .q .star{color:var(--accent);margin-left:4px;font-weight:700}
+  .q .hint{display:block;color:var(--muted);font-size:14px;font-weight:400;margin-top:2px}
+  textarea,input[type=text]{width:100%;font:inherit;color:var(--ink);background:var(--bg);
+    border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  textarea{min-height:76px;resize:vertical}
+  textarea:focus,input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .opts{display:flex;flex-direction:column;gap:6px}
+  .opts label{display:flex;gap:8px;align-items:flex-start;font-weight:400;cursor:pointer}
+  .opts input{margin-top:5px;accent-color:var(--accent)}
+  .store{border:1px dashed var(--line);border-radius:10px;padding:12px;margin-top:14px}
+  .store h3{font-size:15px;margin:0 0 4px}
+  button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:14px 18px;cursor:pointer}
+  .primary{background:var(--accent);color:var(--accent-ink);width:100%;font-size:17px}
+  .primary:disabled{opacity:.6;cursor:wait}
+  .ghost{background:transparent;color:var(--accent);border:1px solid var(--accent);margin-top:10px;width:100%}
+  #msg{margin-top:14px;padding:12px;border-radius:8px;display:none}
+  #msg.ok{display:block;background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+  #msg.err{display:block;background:color-mix(in srgb,var(--err) 15%,transparent);color:var(--err)}
+  .saved{color:var(--muted);font-size:13px;text-align:center;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI 客服需求表</h1>
+    <p>ONEderland LINE AI 客服專案</p>
+    <p>不用一次填完，填過的內容會自動存在這台裝置上，下次打開還在。不確定的可以先跳過。</p>
+    <p><b style="color:var(--accent)">★</b> 是比較重要的題目，請盡量填。</p>
+  </header>
+
+  <div class="progress"><div class="bar"><i id="bar"></i></div><small id="ptext">已填 0 題</small></div>
+
+  <form id="f" novalidate></form>
+
+  <section>
+    <h2>圖片和檔案請用 LINE 傳</h2>
+    <div class="note">這個表單不能上傳檔案。以下資料請直接用 LINE 傳給我：
+      <br>・3 間店的價目表、方案、加購項目
+      <br>・過去的 LINE 對話紀錄（客人的姓名、電話請先遮掉）
+      <br>・Google 日曆的截圖
+      <br>・再行銷和壽星推銷的文案（如果已經有的話）
+    </div>
+  </section>
+
+  <button class="primary" id="send" type="button">送出</button>
+  <button class="ghost" id="copy" type="button">複製全部答案（送出失敗時用，貼到 LINE 給我）</button>
+  <div id="msg"></div>
+  <div class="saved" id="saved"></div>
+</div>
+
+<script>
+const ENDPOINT = "https://formsubmit.co/ajax/oscar950524@gmail.com";
+const STORE_KEY = "onederland-form-v1";
+
+// t: text, s: star, h: hint, opts: checkbox options (with 其他)
+const SECTIONS = [
+  {title:"基本資料", items:[
+    {id:"name", t:"填寫人姓名、聯絡電話", s:1, short:1},
+    {id:"decider", t:"這個案子最後由誰決定？", h:"例如：我自己決定，或要給老闆看過"},
+    {id:"golive", t:"希望什麼時候上線？有沒有一定要趕上的檔期？", s:1},
+    {id:"rollout", t:"3 間店要怎麼上線？", opts:["3 間店一起上線","先拿 1 間店試用 1～2 週，沒問題再開另外 2 間"]},
+  ]},
+  {title:"分店資料", stores:3, storeFields:[
+      {k:"店名",ph:""},{k:"地址",ph:""},{k:"營業時間",ph:"例如：每天 10:00–22:00，週一公休"},
+      {k:"LINE 官方帳號名稱",ph:"例如：@onederland"},{k:"負責人",ph:"轉真人客服時要找的人"}],
+   items:[
+    {id:"samerule", t:"3 間店的價格、方案、規則都一樣嗎？如果不一樣，差在哪裡？", s:1},
+  ]},
+  {title:"AI 要回答的內容", items:[
+    {id:"who", t:"現在是誰在回 LINE？每間店一天大概有幾個客人來問？"},
+    {id:"faq", t:"客人最常問的問題有哪些？", s:1, h:"想到幾個寫幾個，越多越好"},
+    {id:"plans", t:"有哪些方案？場租、派對、抓周各包含什麼、價格多少？", s:1, h:"有價目表的話用 LINE 傳圖給我就好，這裡寫「已傳」"},
+    {id:"addon", t:"有哪些加購項目？", s:1, h:"例如：布置、道具、攝影、餐點"},
+    {id:"space", t:"場地多大？最多可以容納幾個人？有哪些設備？", s:1},
+    {id:"food", t:"可以自己帶食物、帶酒進場嗎？"},
+    {id:"traffic", t:"交通和停車怎麼跟客人說明？"},
+    {id:"deposit", t:"訂金多少？怎麼付？要在多久之內付？", s:1},
+    {id:"refund", t:"取消、改期、退款的規則是什麼？", s:1},
+    {id:"tone", t:"AI 回覆的語氣想要怎樣？", h:"要像真人小編，還是直接說自己是 AI？要用表情符號嗎？怎麼稱呼客人？"},
+    {id:"never", t:"有沒有 AI 絕對不能講的事？", s:1, h:"例如：不能自己給折扣、不能答應延長時間"},
+    {id:"unknown", t:"AI 遇到答不出來的問題，就回「我請專人回覆您」，然後轉給真人，這樣可以嗎？"},
+    {id:"menu", t:"現在 LINE 的自動回應和圖文選單（聊天室下方那排按鈕）要保留嗎？"},
+  ]},
+  {title:"Google 日曆（查檔期、保留時段）", items:[
+    {id:"calnow", t:"現在日曆是怎麼記的？一組客人記一個事件嗎？標題怎麼寫？", s:1, h:"例如：「抓周-王小姐-15人」。可以截圖用 LINE 傳給我"},
+    {id:"calsplit", t:"3 間店是分成 3 本日曆嗎？日曆的名稱是什麼？", s:1},
+    {id:"slot", t:"時段怎麼切？", s:1, h:"固定場次（例如 10–13、14–17、18–21），還是客人自己選幾點到幾點？"},
+    {id:"minimum", t:"最少要租多久？兩組客人之間要留多少時間整理場地？", s:1},
+    {id:"onegroup", t:"同一個時段只能接一組客人嗎？", s:1},
+    {id:"hold", t:"AI 幫客人保留時段，要算正式預約，還是暫時保留？", s:1},
+    {id:"holdtime", t:"如果是暫時保留，多久沒付訂金就自動取消？", s:1, h:"例如：24 小時、3 天"},
+    {id:"confirm", t:"收到訂金後由誰確認？確認後要怎麼改成正式預約？", s:1},
+    {id:"holdinfo", t:"保留時段時，要跟客人問哪些資料？", s:1, h:"例如：姓名、電話、人數、活動類型、有沒有加購"},
+    {id:"staffedit", t:"店員也會自己在日曆上新增或修改預約嗎？"},
+    {id:"range", t:"最遠可以預約到多久以後？當天或隔天可以預約嗎？"},
+    {id:"closed", t:"公休日和不開放的日子要怎麼處理？"},
+  ]},
+  {title:"客人標籤", note:"標籤會顯示在我們做的後台，LINE 官方帳號的 App 裡不會看到。", items:[
+    {id:"tags", t:"想幫客人分哪些標籤？", s:1, h:"例如：活動類型（場租／派對／抓周）、狀態（詢價中／已保留／已付訂／沒成交）、分店"},
+    {id:"tagedit", t:"AI 自動貼上的標籤，店員可以手動修改嗎？"},
+    {id:"tagfor", t:"標籤要拿來做什麼？", h:"例如：篩選客人、發優惠、看統計"},
+  ]},
+  {title:"兩天後再行銷", note:"主動發給客人的訊息會用到 LINE 的推播額度，3 個帳號分開計算。客人傳訊息、AI 回覆是不算額度的。", items:[
+    {id:"interest", t:"怎樣算「有興趣」的客人？", s:1, opts:["問過價格","問過某一天有沒有空","保留了時段，但還沒付訂金"]},
+    {id:"exclude", t:"哪些人不要發？", s:1, opts:["已經付訂金的","已經說不需要的","正在跟真人客服聊的"]},
+    {id:"rmcontent", t:"要發什麼內容？只是提醒，還是附優惠？誰來寫文案？", s:1},
+    {id:"rmsame", t:"3 間店發的內容一樣嗎？"},
+    {id:"rmagain", t:"只發 1 次，還是客人沒回的話之後再追 1 次？"},
+    {id:"rmtime", t:"要在幾點發？"},
+  ]},
+  {title:"壽星提前兩個月推銷", items:[
+    {id:"who_bday", t:"壽星是指誰？", s:1, opts:["抓周的寶寶","辦派對的大人"]},
+    {id:"bdaysrc", t:"生日要從哪裡拿到？", s:1, h:"由 AI 在對話中問客人，還是從預約資料裡拿？"},
+    {id:"oldlist", t:"有舊客人名單可以匯入嗎？名單裡有客人的 LINE，還是只有電話？", h:"只有電話的客人，沒辦法用 LINE 發訊息給他"},
+    {id:"bdayfreq", t:"只在兩個月前發 1 次，還是一個月前、兩週前也要再提醒？"},
+    {id:"bdayrepeat", t:"去年在這裡辦過的客人，今年要再推一次嗎？"},
+    {id:"bdaycontent", t:"推銷的文案和優惠是什麼？", s:1},
+    {id:"privacy", t:"你們有隱私權政策嗎？沒有的話，我在客人第一次對話時加一句告知，可以嗎？", s:1, h:"保存客人生日、發行銷訊息之前，依個資法要先告知客人"},
+  ]},
+  {title:"轉真人客服", items:[
+    {id:"handoff", t:"什麼情況要轉給真人？", s:1, opts:["客人說要找真人","客訴、不開心","AI 答不出來","要談價格或折扣","大型包場、特殊需求"]},
+    {id:"notifywho", t:"轉真人時要通知誰？每間店各自通知，還是通知同一個人？", s:1},
+    {id:"notifyhow", t:"要用什麼方式通知？", s:1, h:"LINE 原本的通知服務（LINE Notify）已經停止了，所以要選以下方式", opts:["用 LINE 傳給管理員（會用到推播額度）","Email","後台跳出提醒"]},
+    {id:"pause", t:"真人接手之後，AI 要先停多久？", h:"例如：停 2 小時，或真人按「結束」之後才恢復"},
+    {id:"afterhours", t:"下班時間有客人要找真人，AI 要怎麼回？", h:"例如：「明天 10 點後專人回覆您」"},
+    {id:"humanapp", t:"真人客服是用 LINE 官方帳號的手機 App 回覆客人嗎？"},
+  ]},
+  {title:"後台", items:[
+    {id:"users", t:"後台會有幾個人使用？每間店只看自己店的資料，還是全部都看得到？"},
+    {id:"dash", t:"後台要看到哪些東西？", s:1, opts:["對話紀錄","客人名單和標籤","預約清單","待處理的轉真人案件","再行銷、壽星推銷的發送紀錄","統計（每天幾個人來問、成交率）"]},
+    {id:"selfedit", t:"價格或方案改了，要能在後台自己修改 AI 的資料嗎？"},
+    {id:"device", t:"主要用電腦還是手機看後台？"},
+  ]},
+  {title:"帳號與權限", note:"Google 日曆的授權：之後我會傳一個連結給你，用那個 Google 帳號登入後按「同意」就好。", items:[
+    {id:"lineplan", t:"3 個 LINE 官方帳號現在用的是什麼方案？", s:1, h:"在 LINE 官方帳號後台的「方案」頁面看得到"},
+    {id:"othertool", t:"現在有沒有在用其他聊天機器人或客服工具？", s:1, h:"有的話會跟新系統衝突，上線前要先關掉"},
+    {id:"invoice", t:"需要開發票嗎？公司抬頭和統編是什麼？"},
+    {id:"other", t:"還有什麼想補充的嗎？"},
+  ]},
+];
+
+const form = document.getElementById("f");
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let qn = 0;
+const fields = []; // {key,label}
+
+function qHTML(it){
+  qn++;
+  const label = `${qn}. ${it.t}`;
+  fields.push({key:it.id, label, opts:it.opts});
+  const head = `<label class="t" for="${it.id}">${esc(label)}${it.s?'<span class="star">★</span>':''}${it.h?`<span class="hint">${esc(it.h)}</span>`:''}</label>`;
+  if (it.opts){
+    const boxes = it.opts.map((o,i)=>`<label><input type="checkbox" name="${it.id}" value="${esc(o)}">${esc(o)}</label>`).join("");
+    return `<div class="q">${head}<div class="opts">${boxes}</div><input type="text" id="${it.id}" name="${it.id}__other" placeholder="其他（自己寫）" style="margin-top:8px"></div>`;
+  }
+  return `<div class="q">${head}${it.short?`<input type="text" id="${it.id}" name="${it.id}">`:`<textarea id="${it.id}" name="${it.id}"></textarea>`}</div>`;
+}
+
+let html = "";
+for (const sec of SECTIONS){
+  html += `<section><h2>${esc(sec.title)}</h2>`;
+  if (sec.note) html += `<div class="note">${esc(sec.note)}</div>`;
+  if (sec.stores){
+    for (let n=1;n<=sec.stores;n++){
+      html += `<div class="store"><h3>第 ${n} 間店</h3>`;
+      for (const sf of sec.storeFields){
+        const id = `store${n}_${sf.k}`;
+        fields.push({key:id, label:`第 ${n} 間店：${sf.k}`});
+        html += `<div class="q"><label class="t" for="${id}">${esc(sf.k)}${sf.ph?`<span class="hint">${esc(sf.ph)}</span>`:''}</label><input type="text" id="${id}" name="${id}"></div>`;
+      }
+      html += `</div>`;
+    }
+  }
+  for (const it of sec.items) html += qHTML(it);
+  html += `</section>`;
+}
+form.innerHTML = html;
+
+function collect(){
+  const out = [];
+  for (const f of fields){
+    let v;
+    if (f.opts){
+      const picked = [...form.querySelectorAll(`input[name="${f.key}"]:checked`)].map(x=>x.value);
+      const other = form.elements[`${f.key}__other`].value.trim();
+      if (other) picked.push("其他：" + other);
+      v = picked.join("、");
+    } else {
+      v = form.elements[f.key].value.trim();
+    }
+    out.push([f.label, v]);
+  }
+  return out;
+}
+
+function save(){
+  const data = {};
+  for (const el of form.elements){
+    if (!el.name) continue;
+    if (el.type==="checkbox"){ (data[el.name] ||= []); if (el.checked) data[el.name].push(el.value); }
+    else data[el.name] = el.value;
+  }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); document.getElementById("saved").textContent = "已自動存在這台裝置上"; } catch(e){}
+  progress();
+}
+function load(){
+  let data; try { data = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch(e){}
+  if (!data) return;
+  for (const el of form.elements){
+    if (!el.name || !(el.name in data)) continue;
+    if (el.type==="checkbox") el.checked = (data[el.name]||[]).includes(el.value);
+    else el.value = data[el.name];
+  }
+}
+function progress(){
+  const rows = collect(); const done = rows.filter(r=>r[1]).length;
+  document.getElementById("bar").style.width = (done/rows.length*100)+"%";
+  document.getElementById("ptext").textContent = `已填 ${done} / ${rows.length} 題`;
+}
+function asText(rows){ return rows.map(([q,a])=>`${q}\n→ ${a || "（未填）"}`).join("\n\n"); }
+
+load(); progress();
+form.addEventListener("input", save);
+form.addEventListener("change", save);
+
+const msg = document.getElementById("msg");
+function show(cls, text){ msg.className = cls; msg.textContent = text; }
+
+document.getElementById("send").addEventListener("click", async ()=>{
+  const rows = collect();
+  if (!rows[0][1]) { show("err","請先填第 1 題（姓名、聯絡電話）再送出。"); document.getElementById("name").focus(); return; }
+  const btn = document.getElementById("send");
+  btn.disabled = true; btn.textContent = "送出中…";
+  const payload = {_subject:`【ONEderland 需求表】${rows[0][1]}`, _template:"box", _captcha:"false"};
+  rows.forEach(([q,a])=>{ payload[q] = a || "（未填）"; });
+  payload["全部答案（純文字）"] = asText(rows);
+  try{
+    const r = await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});
+    const j = await r.json().catch(()=>({}));
+    if (!r.ok || String(j.success) === "false") throw new Error(j.message || r.status);
+    show("ok","已送出，謝謝你！我收到後會再跟你聯絡。之後想補充可以再填一次送出。");
+  }catch(e){
+    show("err","送出失敗了。請按下面的「複製全部答案」，然後貼到 LINE 傳給我。");
+  }finally{
+    btn.disabled = false; btn.textContent = "送出";
+  }
+});
+
+document.getElementById("copy").addEventListener("click", async ()=>{
+  const t = asText(collect());
+  try { await navigator.clipboard.writeText(t); show("ok","已複製，請直接貼到 LINE 傳給我。"); }
+  catch(e){
+    const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); show("ok","已複製，請直接貼到 LINE 傳給我。"); } catch(_){ show("err","複製失敗，請截圖給我。"); }
+    ta.remove();
+  }
+});
+</script>
+</body>
+</html>
