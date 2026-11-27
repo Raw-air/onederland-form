@@ -261,7 +261,7 @@ document.getElementById("send").addEventListener("click", async ()=>{
   const rows = collect();
   if (!rows[0][1]) { show("err","請先填第 1 題（姓名、聯絡電話）再送出。"); document.getElementById("name").focus(); return; }
   const btn = document.getElementById("send");
-  btn.disabled = true; btn.textContent = "送出中…";
+  btn.disabled = true; btn.textContent = "送出中，大約要等 30 秒，請不要關掉…";
   const payload = {_subject:`【ONEderland 需求表】${rows[0][1]}`, _template:"box", _captcha:"false"};
   rows.forEach(([q,a])=>{ payload[q] = a || "（未填）"; });
   payload["全部答案（純文字）"] = asText(rows);
